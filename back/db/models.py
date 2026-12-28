@@ -13,7 +13,7 @@ class AdminRole(str, enum.Enum):
 
 
 class AdminUser(Base):
-    __tablename__ = "admins"
+    __tablename__ = "routecheck_admins"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     username: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
@@ -33,7 +33,7 @@ class AdminUser(Base):
 
 
 class User(Base):
-    __tablename__ = "users"
+    __tablename__ = "routecheck_users"
     __table_args__ = (
         UniqueConstraint("auth_provider", "provider_user_id", name="uq_users_provider_user_id"),
     )
@@ -54,7 +54,7 @@ class User(Base):
 
 
 class PlacesCache(Base):
-    __tablename__ = "places_cache"
+    __tablename__ = "routecheck_places_cache"
 
     contentid: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -70,7 +70,7 @@ class PlacesCache(Base):
 
 
 class RouteDistanceCache(Base):
-    __tablename__ = "route_distance_cache"
+    __tablename__ = "routecheck_route_distance_cache"
     __table_args__ = (
         UniqueConstraint(
             "origin_lat_grid", "origin_lon_grid",
@@ -80,7 +80,10 @@ class RouteDistanceCache(Base):
         ),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # SQLite 자동 증가에는 정확히 INTEGER PRIMARY KEY가 필요하다.
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer(), "sqlite"), primary_key=True, autoincrement=True
+    )
     origin_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     destination_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
 
@@ -98,3 +101,8 @@ class RouteDistanceCache(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+
+# 공유 DB의 다른 모델이 메타데이터에 추가돼도 초기화 대상을 늘리지 않는다.
+ROUTECHECK_TABLES = tuple(
+    model.__table__ for model in (AdminUser, User, PlacesCache, RouteDistanceCache)
+)

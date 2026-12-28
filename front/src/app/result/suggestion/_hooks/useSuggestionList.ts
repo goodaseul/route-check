@@ -44,6 +44,18 @@ export function useSuggestionList({
       !appliedSuggestions.has(suggestion.type),
   );
 
+  const unresolvedClosure = result?.warnings.find(
+    (warning) =>
+      warning.day_number === selectedDayNumber &&
+      warning.type === "CLOSED_PLACE" &&
+      !apiSuggestions.some((item) => {
+        const op = item.raw.operation;
+        return op?.type === "MOVE_PLACE_DAY" &&
+          op.from_day_number === selectedDayNumber &&
+          op.contentid === warning.contentid;
+      }),
+  );
+
   const changeDay = (day: string) => {
     const params = createSuggestionParams({ date, day, applied });
     params.set("day", day);
@@ -63,6 +75,7 @@ export function useSuggestionList({
     dayTabs,
     selectedDay,
     suggestions,
+    unresolvedClosure,
     changeDay,
     openSuggestion,
   };

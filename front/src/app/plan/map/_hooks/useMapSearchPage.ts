@@ -17,19 +17,20 @@ export function useMapSearchPage(day: string) {
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isMapOpen, setIsMapOpen] = useState(false);
-  const { data: searchData, isLoading } = useSearch({
+  const search = useSearch({
     keyword: searchKeyword,
   });
-  const {
-    data: recommendationData,
-    isLoading: isRecommendationsLoading,
-  } = useRecommendations();
+  const recommendations = useRecommendations();
+  const { data: searchData, isLoading } = search;
+  const { data: recommendationData, isLoading: isRecommendationsLoading } = recommendations;
   const isSearchMode = Boolean(searchKeyword);
+  const activeQuery = isSearchMode ? search : recommendations;
   const searchPlaces = useMemo<PlaceCardItem[]>(
     () =>
       searchData?.results.map((place) => ({
         id: place.contentid,
         contentId: Number(place.contentid),
+        contentTypeId: place.contenttypeid,
         title: place.title,
         desc: [place.addr1, place.addr2].filter(Boolean).join(" "),
         imageSrc: place.firstimage || place.firstimage2 || null,
@@ -44,6 +45,7 @@ export function useMapSearchPage(day: string) {
         .map((place) => ({
           id: place.contentid,
           contentId: Number(place.contentid),
+          contentTypeId: place.contenttypeid,
           title: place.title,
           desc: [place.addr1, place.addr2].filter(Boolean).join(" "),
           imageSrc: place.firstimage || place.firstimage2 || null,
@@ -97,6 +99,7 @@ export function useMapSearchPage(day: string) {
       .map((place) => ({
         id: place.id,
         contentId: place.contentId,
+        contentTypeId: place.contentTypeId,
         name: place.title,
         address: place.desc,
         imageSrc: place.imageSrc,
@@ -113,6 +116,9 @@ export function useMapSearchPage(day: string) {
     selectedIds,
     isMapOpen,
     isSearchMode,
+    loadFailed: activeQuery.isError && !activeQuery.data,
+    retryLoad: activeQuery.refetch,
+    retrying: activeQuery.isFetching,
     searchData,
     isLoading,
     searchPlaces,

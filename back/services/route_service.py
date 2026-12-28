@@ -1,4 +1,5 @@
 import math
+from threading import Event
 import logging
 import os
 import requests
@@ -10,6 +11,8 @@ logger = logging.getLogger(__name__)
 KAKAO_REST_API_KEY = os.getenv("KAKAO_REST_API_KEY") or os.getenv("NEXT_PUBLIC_KAKAO_MAP_KEY")
 TMAP_API_KEY = os.getenv("TMAP_API_KEY")
 ODSAY_API_KEY = os.getenv("ODSAY_API_KEY")
+ODSAY_ENABLED = os.getenv("ODSAY_ENABLED", "false").lower() == "true"
+_odsay_auth_failed = Event()
 
 
 def call_kakao_directions(lon1: float, lat1: float, lon2: float, lat2: float) -> dict:
@@ -101,17 +104,36 @@ def call_odsay_transit(lon1: float, lat1: float, lon2: float, lat2: float) -> di
     except Exception as err:
         raise RuntimeError(f"ODsay API request failed ({type(err).__name__})") from None
     data = resp.json()
-    if "result" in data and "path" in data["result"] and len(data["result"]["path"]) > 0:
-        path_info = data["result"]["path"][0]["info"]
+    errors = data.get("error")
+    if errors:
+        error = errors[0] if isinstance(errors, list) else errors
+        error = error if isinstance(error, dict) else {}
+        code = str(error.get("code", ""))
+        message = str(error.get("message", ""))
+        # Never log provider text, request URLs, or arbitrary error codes.
+        category = next((name for name in (
+            "ApiKeyAuthFailed", "QuotaExceeded", "TooManyRequests", "ApiKeyExpired"
+        ) if name.lower() in message.lower()), "provider_error")
+        logger.warning("ODsay HTTP %s category=%s code=%s", resp.status_code, category,
+                       code if code.lstrip("-").isdigit() and len(code) <= 5 else "unknown")
+        if category == "ApiKeyAuthFailed":
+            _odsay_auth_failed.set()
+        raise ValueError("ODsay provider error")
+    paths = (data.get("result") or {}).get("path")
+    if paths:
+        path_info = paths[0]["info"]
         distance_m = path_info.get("totalDistance", 0)
         duration_minutes = path_info.get("totalTime", 0)
         fare = path_info.get("payment", 0)
+        if not distance_m or not duration_minutes:
+            raise ValueError("ODsay incomplete path")
         return {
             "distance_km": round(distance_m / 1000.0, 2),
             "duration_minutes": int(duration_minutes),
             "estimated_fare": int(fare)
         }
     else:
+        logger.warning("ODsay HTTP %s category=no_paths", resp.status_code)
         raise ValueError("ODSay API returned no paths.")
 
 
@@ -193,7 +215,7 @@ def get_route_info_with_cache(
 
     elif transport_mode == "public":
         # ODSay Public Transit API 시도
-        if ODSAY_API_KEY:
+        if ODSAY_ENABLED and ODSAY_API_KEY and not _odsay_auth_failed.is_set():
             try:
                 res = call_odsay_transit(lon1, lat1, lon2, lat2)
                 distance_km = res["distance_km"]

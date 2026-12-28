@@ -20,6 +20,9 @@ export default function MapSearchPageClient({ day }: MapSearchPageClientProps) {
     selectedIds,
     isMapOpen,
     isSearchMode,
+    loadFailed,
+    retryLoad,
+    retrying,
     searchData,
     isLoading,
     searchPlaces,
@@ -84,7 +87,19 @@ export default function MapSearchPageClient({ day }: MapSearchPageClientProps) {
               )}
             </h2>
 
-            {isSearchMode ? (
+            {loadFailed ? (
+              <div role="alert" className="py-16 text-center text-b2 text-semantic-600">
+                <p>{isSearchMode ? "검색 결과" : "추천 장소"}를 불러오지 못했어요.</p>
+                <button
+                  type="button"
+                  className="mt-3 font-semibold text-blue-500"
+                  disabled={retrying}
+                  onClick={() => void retryLoad()}
+                >
+                  {retrying ? "불러오는 중..." : "다시 시도"}
+                </button>
+              </div>
+            ) : isSearchMode ? (
               isLoading ? (
                 <div className="py-16 text-center text-b2 text-semantic-600">
                   검색 중...

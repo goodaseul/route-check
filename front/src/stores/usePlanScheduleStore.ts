@@ -12,6 +12,7 @@ import type {
 export type ScheduleItem = {
   id: string;
   contentId: number;
+  contentTypeId?: string;
   name: string;
   address?: string;
   imageSrc?: string | null;
@@ -103,7 +104,12 @@ export const usePlanScheduleStore = create<PlanScheduleState>()(
         set((state) => {
           const dayItems = state.schedules[day] || [];
           const existingIds = new Set(dayItems.map((item) => item.id));
-          const newItems = items.filter((item) => !existingIds.has(item.id));
+          const newItems = items.filter((item) => {
+            if (existingIds.has(item.id)) return false;
+            existingIds.add(item.id);
+            return true;
+          });
+          if (!newItems.length) return state;
 
           return {
             schedules: {
@@ -273,6 +279,7 @@ export const usePlanScheduleStore = create<PlanScheduleState>()(
                 return {
                   id: existing?.id ?? String(place.contentid),
                   contentId: place.contentid,
+                  contentTypeId: place.contenttypeid ?? existing?.contentTypeId,
                   name: place.title,
                   address: existing?.address,
                   imageSrc: existing?.imageSrc,

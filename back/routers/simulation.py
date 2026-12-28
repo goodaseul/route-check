@@ -22,7 +22,7 @@ from services.simulation_service import (
 router = APIRouter(prefix="/api", tags=["Simulation"])
 
 @router.post("/route/transit-info", response_model=TransitInfoResponse, status_code=status.HTTP_200_OK)
-async def get_transit_info(request: TransitInfoRequest, db: Session = Depends(get_db)):
+def get_transit_info(request: TransitInfoRequest, db: Session = Depends(get_db)):
     """
     ## 두 위경도 좌표 사이의 각 이동 수단별 거리 및 소요 시간 정보를 조회 (DB 캐시 및 외부 API 사용).
     """

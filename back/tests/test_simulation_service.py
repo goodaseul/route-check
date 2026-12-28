@@ -419,7 +419,7 @@ class ApplyTripSuggestionTest(unittest.TestCase):
                 "total_transit_time_minutes": 40,
             },
             "timeline": [],
-            "warnings": [{"type": "CLOSED_PLACE"}] * closed_count,
+            "warnings": [{"type": "CLOSED_PLACE", "day_number": 1, "contentid": 20}] * closed_count,
         }
 
     def test_moves_place_to_another_day_and_resequences(self):

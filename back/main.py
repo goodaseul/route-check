@@ -19,7 +19,8 @@ from routers.simulation import router as simulation_router
 from routers.auth import router as auth_router
 # from scheduler import start_scheduler
 
-from db.database import Base, engine, SessionLocal
+from db.database import engine, SessionLocal, IS_LOCAL_ENV
+from db.initialize import prepare_tables
 from db.models import AdminRole, AdminUser
 from core.security import hash_password
 
@@ -36,33 +37,24 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("FastAPI Server Startup: Verifying Database tables...")
-    try:
-        # 어드민 테이블 생성 자동 실행
-        Base.metadata.create_all(bind=engine)
-        logger.info("Database tables verified successfully.")
+    prepare_tables(engine)
+    logger.info("Route-check database tables verified.")
 
-        # 기본 최고 관리자 시딩
-        db = SessionLocal()
-        try:
+    # 공유 PostgreSQL에서는 테이블 생성 및 관리자 시딩을 하지 않는다.
+    if IS_LOCAL_ENV:
+        with SessionLocal() as db:
             superadmin_exists = db.query(AdminUser).filter(
                 AdminUser.role == AdminRole.SUPERADMIN,
                 AdminUser.deleted_at.is_(None)
             ).first()
             if not superadmin_exists:
-                logger.info("No active superadmin found. Seeding default superadmin 'admin'...")
-                default_admin = AdminUser(
+                db.add(AdminUser(
                     username="admin",
                     password_hash=hash_password("admin1234"),
                     role=AdminRole.SUPERADMIN,
                     is_active=True
-                )
-                db.add(default_admin)
+                ))
                 db.commit()
-                logger.info("Default superadmin seeded successfully.")
-        finally:
-            db.close()
-    except Exception as e:
-        logger.error(f"Error during Database setup: {e}")
 
     # logger.info("FastAPI Server Startup: Starting background scheduler...")
     # start_scheduler()
@@ -82,7 +74,7 @@ default_origins = [
     "http://127.0.0.1:8000",
 ]
 extra_origins = [
-    origin.strip()
+    origin.strip().rstrip("/")
     for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]

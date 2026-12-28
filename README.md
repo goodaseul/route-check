@@ -216,8 +216,21 @@ npm run dev
 | `NEXT_PUBLIC_KAKAO_MAP_KEY` | 카카오 지도 JavaScript 키 (브라우저 공개용) | 카카오맵 인터랙티브 지도 렌더링 |
 | `KAKAO_REST_API_KEY` | 카카오 길찾기 REST API 키 | 자동차 경로 및 이동거리 산출 |
 | `ODSAY_API_KEY` | ODsay 대중교통 경로 검색 API 키 | 대중교통 소요시간 및 환승 산출 |
-| `DATABASE_URL` | 데이터베이스 연결 URL (기본 SQLite / 확장용 PostgreSQL) | 백엔드 DB 세션 관리 |
+| `DATABASE_URL` | 서울 Supabase의 PostgreSQL URL (로컬 SQLite 모드에서는 미사용) | 백엔드 DB 세션 관리 |
 | `JWT_SECRET` | 관리자 및 인증 토큰 암호화 시크릿 | 백엔드 보안 인증 |
+
+### 서울 통합 DB 연결
+
+저장소 루트의 `.env`에서 `DATABASE_URL`에 Supabase 프로젝트 `tpnfcxbmqpolpkywmusw` (ap-northeast-2)의 Connect 화면에서 복사한 PostgreSQL URI를 입력한다. IPv4 환경에서는 Transaction pooler 주소를 사용한다. 비밀번호의 특수문자는 URL 인코딩하고 `sslmode=require`를 사용한다. `DIRECT_URL`이나 프론트엔드용 DB 키는 필요하지 않다.
+
+- `APP_ENV=development`, `dev`, `local`, `test`는 SQLite에서 네 테이블을 생성한다. 이전 이름의 SQLite 테이블은 그대로 남으며 자동으로 데이터를 복사하지 않는다.
+- `APP_ENV=staging` 또는 `production`은 PostgreSQL을 사용한다. 시작 시 public 스키마의 `routecheck_admins`, `routecheck_users`, `routecheck_places_cache`, `routecheck_route_distance_cache`만 읽기 전용으로 검사한다. 누락된 테이블이나 컬럼이 있으면 시작을 중단한다. 공유 DB에서 테이블이나 기본 관리자 계정을 자동 생성하지 않는다.
+- 실제 앱은 정상 동작 중 경로 캐시를 쓸 수 있다. 연결만 확인할 때는 백엔드 의존성이 설치된 환경에서 아래 명령을 실행한다. 루트 `.env`를 사용하며 파일의 `APP_ENV`는 바꿀 필요가 없다.
+
+```bash
+cd back
+python3 -m scripts.verify_seoul_db
+```
 
 ---
 
@@ -307,4 +320,25 @@ python -m unittest discover -s tests -v
     }
   ]
 }
+```
+## 대중교통 장애 대응과 관광지 데이터 준비
+
+`ODSAY_ENABLED=false`가 기본값이다. 실제 경로 캐시가 없으면 거리 기반 추정값을 사용하고 응답에 `source=heuristics`를 표시한다. 추정값은 DB에 저장하지 않는다. 운영 인증이 복구된 뒤에만 명시적으로 true를 지정하고 새 프로세스를 시작한다. 인증 거절이 확인되면 해당 프로세스는 이후 ODsay 호출을 중지한다.
+
+주변 대체 장소 추천은 [한국관광공사 국문 관광정보 서비스](https://www.data.go.kr/data/15101578/openapi.do)의 별도 스냅샷을 사용한다. CSV와 이미지 원본은 Git에 올리지 않는다. 기존 Artifact Registry에 읽기 권한이 있는 환경에서 저장소 루트 기준으로 아래 절차를 실행한다. `ROUTECHECK_IMAGE`에는 기존 저장소의 backend 이미지 경로를 태그와 digest 없이 지정한다. 동일한 배포 이미지를 사용하려면 첫 번째 pull만 실행한다. 다시 빌드할 경우에는 CSV 해시를 검증한다. 기반 이미지 및 의존성 버전에 따라 빌드 결과의 digest가 달라질 수 있다.
+
+```sh
+(
+  set -euC
+  image="${ROUTECHECK_IMAGE:?Set the authorized backend image path}@sha256:263eae64b93601a9e0ea9fd4d28c8928d17de44628a410ffe2c853be0b5bf7a2"
+  docker pull --platform linux/amd64 "$image"
+  cd back
+  csv='data/관광정보_메인_장소_데이터.csv'
+  digest=fa61829fed7853c11a810dc9ecda1956f64a08b2da0ace24a4c1d34330def0b0
+  if [ ! -e "$csv" ]; then
+    docker run --platform linux/amd64 --rm --network=none --read-only --entrypoint=/bin/cat "$image" "/app/$csv" > "$csv"
+  fi
+  echo "$digest  $csv" | shasum -a 256 -c -
+  docker build --platform linux/amd64 --build-arg PLACES_CSV_SHA256="$digest" .
+)
 ```

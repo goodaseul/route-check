@@ -36,6 +36,7 @@ export default function SchedulePageClient({
     dayTabItems,
     selectedSchedule,
     hasSchedule,
+    canAnalyze,
     isAnalyzing,
     addPlace,
     analyzeSchedule,
@@ -137,7 +138,7 @@ export default function SchedulePageClient({
         primaryAction={{
           label: isAnalyzing ? "일정 분석 중..." : "일정 분석",
           buttonBg: "blue",
-          disabled: !hasSchedule || isAnalyzing,
+          disabled: !canAnalyze || isAnalyzing,
           onClick: analyzeSchedule,
         }}
       />

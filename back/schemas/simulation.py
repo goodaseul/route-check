@@ -39,12 +39,13 @@ class TransitInfoResponse(BaseModel):
 # ==========================================
 
 class SimulationPlaceInput(BaseModel):
-    sequence: int = Field(..., description="방문 순서 (1부터 시작)")
+    sequence: int = Field(..., ge=1, description="방문 순서 (1부터 시작)")
     contentid: int = Field(..., description="장소 고유 ID")
+    contenttypeid: Optional[str] = Field(None, pattern=r"^[0-9]{1,3}$")
     title: Optional[str] = Field(None, description="장소명")
     mapx: Optional[float] = Field(None, ge=-180.0, le=180.0, description="경도 (Longitude: -180 ~ 180)")
     mapy: Optional[float] = Field(None, ge=-90.0, le=90.0, description="위도 (Latitude: -90 ~ 90)")
-    stay_duration_minutes: Optional[int] = Field(None, description="체류 시간 (분)")
+    stay_duration_minutes: Optional[int] = Field(None, ge=0, le=1440, description="체류 시간 (분)")
     visit_start_time: Optional[str] = Field(
         None,
         pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$",

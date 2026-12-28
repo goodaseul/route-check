@@ -12,9 +12,11 @@ services:
     environment:
       - APP_ENV=${APP_ENV:-development}
       - PORT=8000
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
       - TOUR_API_DECODE_KEY=${TOUR_API_DECODE_KEY}
       - KAKAO_REST_API_KEY=${KAKAO_REST_API_KEY:-}
       - TMAP_API_KEY=${TMAP_API_KEY:-}
+      - ODSAY_ENABLED=${ODSAY_ENABLED:-false}
       - ODSAY_API_KEY=${ODSAY_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - DATABASE_URL=${DATABASE_URL}

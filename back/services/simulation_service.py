@@ -34,6 +34,8 @@ NAME_TO_TYPE_ID = {
     '음식점': '39'
 }
 
+TYPE_ID_TO_NAME = {value: key for key, value in NAME_TO_TYPE_ID.items()}
+
 # 메모리 상의 장소 캐시 로드
 places_cache = {}
 if os.path.exists(CSV_PATH):
@@ -73,6 +75,8 @@ def fetch_detail_intro(content_id: int, content_type_id: str) -> dict:
     """
     공공데이터 Tour API의 detailIntro2(소개 정보)를 조회하고 로컬 파일에 캐싱합니다.
     """
+    if content_id < 0:  # 지도에서 직접 선택한 좌표에는 TourAPI ID가 없다.
+        return {}
     cache = load_detail_cache()
     content_id_str = str(content_id)
     if content_id_str in cache:
@@ -229,16 +233,18 @@ def get_default_stay_duration(content_type_name: str, lcls3_name: str) -> int:
     return type_defaults.get(content_type_name, 90)
 
 
-def get_closed_days_for_place(content_id: int) -> list[int]:
+def get_closed_days_for_place(content_id: int, type_id: str | None = None) -> list[int]:
     info = places_cache.get(content_id, {})
-    content_type_id = NAME_TO_TYPE_ID.get(info.get("contenttypename", "관광지"), "12")
+    content_type_id = type_id if type_id in TYPE_ID_TO_NAME else NAME_TO_TYPE_ID.get(info.get("contenttypename", "관광지"), "12")
     detail = fetch_detail_intro(content_id, content_type_id)
     _, restdate_text = extract_operating_and_holiday_text(detail, content_type_id)
     return parse_closed_days(restdate_text)
 
 
 def find_open_day_number(itinerary_data: dict, content_id: int, excluded_day: int) -> int | None:
-    closed_days = get_closed_days_for_place(content_id)
+    type_id = next((place.get("contenttypeid") for day in itinerary_data.get("days", [])
+                    for place in day.get("places", []) if place.get("contentid") == content_id), None)
+    closed_days = get_closed_days_for_place(content_id, type_id)
     for day in itinerary_data.get("days", []):
         if day.get("day_number") == excluded_day:
             continue
@@ -369,7 +375,9 @@ def calculate_day_timeline(
         mapx = place.get("mapx") or place_info.get("mapx")
         mapy = place.get("mapy") or place_info.get("mapy")
 
-        content_type_name = place_info.get("contenttypename", "관광지")
+        content_type_name = TYPE_ID_TO_NAME.get(
+            place.get("contenttypeid"), place_info.get("contenttypename", "관광지")
+        )
         content_type_id = NAME_TO_TYPE_ID.get(content_type_name, "12")
         lcls3_name = place_info.get("lclsSystm3Nm", "")
 
@@ -480,9 +488,8 @@ def calculate_day_timeline(
                     transport_mode=mode
                 )
 
-                # 결과 상세 화면에서 자차와 대중교통을 바로 비교할 수 있도록
-                # 선택 수단 외의 핵심 대안도 함께 계산한다.
-                comparison_modes = {"car", "public", mode}
+                # 대중교통은 사용자가 해당 구간에 선택한 경우에만 조회한다.
+                comparison_modes = {mode, "car"}
                 alternatives = {}
                 for comparison_mode in comparison_modes:
                     comparison = route_res if comparison_mode == mode else get_route_info_with_cache(
@@ -682,6 +689,54 @@ def build_llm_prompt(itinerary_data: dict, timeline: list, warnings: list, summa
 status_description 필드 하나만 반환하세요.
 """
     return prompt
+
+
+def _visit_violations(warnings: list) -> Counter:
+    # 경고 건수가 같아도 다른 날짜나 장소에 새 위반이 생길 수 있다.
+    return Counter(
+        (w.get("day_number"), w.get("contentid"), w["type"])
+        for w in warnings if w["type"] in {"CLOSED_PLACE", "OUT_OF_OPERATING_HOURS"}
+    )
+
+
+def _valid_changed_days(days, existing, db, mode):
+    for day in days:
+        places = day["places"]
+        if len({p["contentid"] for p in places}) != len(places):
+            return False
+        _, warnings, _, _ = calculate_day_timeline(places, day["date"], db, mode)
+        for warning in warnings:
+            warning["day_number"] = day["day_number"]
+        if _visit_violations(warnings) - existing:
+            return False
+    return True
+
+
+def _take_place(source, content_id):
+    place = next((p for p in source["places"] if p["contentid"] == content_id), None)
+    if not place:
+        raise ValueError("다른 날짜로 이동할 장소를 찾을 수 없습니다.")
+    source["places"].remove(place)
+    place.pop("visit_start_time", None)
+    resequence_places(source)
+    return place
+
+
+def _safe_move_day(days, source, content_id, existing, db, mode):
+    # 출발일 검증은 도착일 후보 수와 관계없이 한 번만 수행한다.
+    remaining = deepcopy(source)
+    moved = _take_place(remaining, content_id)
+    if not _valid_changed_days([remaining], existing, db, mode):
+        return None
+    for day in days:
+        if day["day_number"] == source["day_number"]:
+            continue
+        candidate = deepcopy(day)
+        candidate["places"].append(deepcopy(moved))
+        resequence_places(candidate)
+        if _valid_changed_days([candidate], existing, db, mode):
+            return day["day_number"]
+    return None
 
 
 def analyze_itinerary(itinerary_data: dict, db: Session, include_llm: bool = True) -> dict:
@@ -911,7 +966,7 @@ def analyze_itinerary(itinerary_data: dict, db: Session, include_llm: bool = Tru
     if OPENAI_API_KEY and include_llm:
         try:
             from openai import OpenAI
-            client = OpenAI(api_key=OPENAI_API_KEY)
+            client = OpenAI(api_key=OPENAI_API_KEY, timeout=12, max_retries=0)
             prompt = build_llm_prompt(
                 itinerary_data=itinerary_data,
                 timeline=overall_timeline,
@@ -984,6 +1039,7 @@ def analyze_itinerary(itinerary_data: dict, db: Session, include_llm: bool = Tru
         "EXCESSIVE_DISTANCE": ("동선 조정", "하루 이동거리 줄이기"),
         "TOO_PACKED_SCHEDULE": ("일정 조정", "일정 밀도 낮추기")
     }
+    existing_violations = _visit_violations(all_warnings)
     for warning in all_warnings:
         suggestion_meta = warning_suggestion_types.get(warning.get("type"))
         if not suggestion_meta:
@@ -1044,8 +1100,8 @@ def analyze_itinerary(itinerary_data: dict, db: Session, include_llm: bool = Tru
             target_day = next(
                 (day for day in days if day.get("day_number") == day_number), None
             )
-            open_day_number = find_open_day_number(
-                itinerary_data, content_id, day_number
+            open_day_number = _safe_move_day(
+                days, target_day, content_id, existing_violations, db, default_transport_mode
             )
             if open_day_number:
                 suggestion.update({
@@ -1103,6 +1159,13 @@ def analyze_itinerary(itinerary_data: dict, db: Session, include_llm: bool = Tru
             )
         )
     )
+    if needs_global_optimization:
+        preview = deepcopy(itinerary_data)
+        optimize_entire_itinerary(preview)
+        changed = [new for old, new in zip(days, preview["days"]) if old != new]
+        needs_global_optimization = bool(changed) and _valid_changed_days(
+            changed, existing_violations, db, default_transport_mode
+        )
     if needs_global_optimization:
         deterministic_suggestions.append({
             "suggestion_id": "optimize-entire-trip",
@@ -1415,7 +1478,7 @@ def optimize_entire_itinerary(itinerary: dict) -> None:
                 weekday = datetime.strptime(source_day.get("date", ""), "%Y-%m-%d").weekday()
             except ValueError:
                 continue
-            if weekday not in get_closed_days_for_place(place.get("contentid")):
+            if weekday not in get_closed_days_for_place(place.get("contentid"), place.get("contenttypeid")):
                 continue
             destination_number = find_open_day_number(
                 itinerary, place.get("contentid"), source_day.get("day_number")
@@ -1518,17 +1581,9 @@ def apply_trip_suggestion(payload: dict, db: Session) -> dict:
         )
         if not from_day or not to_day or from_day is to_day:
             raise ValueError("장소를 이동할 출발일과 도착일을 확인할 수 없습니다.")
-        place = next(
-            (place for place in from_day.get("places", []) if place.get("contentid") == contentid),
-            None,
-        )
-        if not place:
-            raise ValueError("다른 날짜로 이동할 장소를 찾을 수 없습니다.")
-        from_day["places"].remove(place)
-        moved_place = deepcopy(place)
-        moved_place.pop("visit_start_time", None)
-        to_day.setdefault("places", []).append(moved_place)
-        resequence_places(from_day)
+        if any(p["contentid"] == contentid for p in to_day["places"]):
+            raise ValueError("선택한 날짜에 이미 같은 장소가 있습니다.")
+        to_day["places"].append(_take_place(from_day, contentid))
         resequence_places(to_day)
     elif action == "REPLACE_CLOSED_PLACE":
         day = next(
@@ -1568,6 +1623,18 @@ def apply_trip_suggestion(payload: dict, db: Session) -> dict:
 
     previous_result = analyze_itinerary(original_itinerary, db, include_llm=False)
     updated_result = analyze_itinerary(itinerary, db, include_llm=False)
+    if action in {"MOVE_PLACE_DAY", "OPTIMIZE_TRIP"}:
+        before = _visit_violations(previous_result["warnings"])
+        after = _visit_violations(updated_result["warnings"])
+        if action == "MOVE_PLACE_DAY" and not before[(from_day["day_number"], contentid, "CLOSED_PLACE")]:
+            raise ValueError("휴무일 정보가 변경되었습니다. 일정을 다시 분석해 주세요.")
+        if after - before:
+            raise ValueError("변경 후 휴무일 또는 영업시간 위반이 새로 발생합니다.")
+        if itinerary == original_itinerary or any(
+            len({p["contentid"] for p in day["places"]}) != len(day["places"])
+            for day in itinerary["days"]
+        ):
+            raise ValueError("이미 적용했거나 중복된 장소가 있는 일정입니다.")
     return {
         "applied_suggestion_id": str(payload.get("suggestion_id") or ""),
         "updated_itinerary": itinerary,

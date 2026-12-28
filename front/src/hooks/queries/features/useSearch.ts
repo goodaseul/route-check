@@ -5,6 +5,7 @@ import { searchKeys } from "./queryKeys";
 
 export function useSearch({ keyword }: { keyword: string }) {
   return useQuery<SearchResponse>({
+    throwOnError: false,
     queryKey: searchKeys.keyword(keyword),
     queryFn: () => fetchSearch(keyword),
     enabled: !!keyword,

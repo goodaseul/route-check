@@ -6,10 +6,8 @@ import { ko } from "@daypicker/react/locale";
 import "@daypicker/react/style.css";
 import Button from "@/components/common/buttons/Button";
 import { showToast } from "@/lib/utils/toast";
-import { getInclusiveDayCount } from "./date-format";
+import { getInclusiveDayCount, MAX_TRIP_DAYS } from "./date-format";
 import styles from "./DateInput.module.css";
-
-const MAX_TRIP_DAYS = 5;
 
 type DatePickerSheetProps = {
   value?: DateRange;

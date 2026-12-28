@@ -15,7 +15,7 @@ type SuggestionPageClientProps = {
 export default function SuggestionPageClient(
   props: SuggestionPageClientProps,
 ) {
-  const { dayTabs, selectedDay, suggestions, changeDay, openSuggestion } =
+  const { dayTabs, selectedDay, suggestions, unresolvedClosure, changeDay, openSuggestion } =
     useSuggestionList(props);
 
   return (
@@ -27,6 +27,13 @@ export default function SuggestionPageClient(
 
           <section className="mt-12">
             <h1 className="text-h3 font-bold text-semantic-800">개선 제안</h1>
+
+            {unresolvedClosure && (
+              <p className="mt-5 text-b3 text-semantic-600">
+                {unresolvedClosure.title || "휴무 장소"} 방문 일정을 옮길 수 있는 날짜가 없어요.
+                방문 날짜나 장소를 직접 조정해 주세요.
+              </p>
+            )}
 
             {suggestions.length > 0 ? (
               <>
@@ -46,7 +53,7 @@ export default function SuggestionPageClient(
                   버튼을 눌러 변경 내용을 미리 확인해보세요
                 </p>
               </>
-            ) : (
+            ) : unresolvedClosure ? null : (
               <div className="mt-26.5 text-center">
                 <p className="text-h3 font-semibold text-semantic-800">
                   이 날은 이미 완벽해요!

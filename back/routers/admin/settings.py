@@ -144,8 +144,7 @@ def get_used_envs():
         ("NEXT_PUBLIC_KAKAO_MAP_KEY", "웹 프론트엔드에서 Kakao 지도 렌더링에 사용되는 JavaScript 키"),
         ("NEXT_PUBLIC_GOOGLE_CLIENT_ID", "Google OAuth 간편 로그인을 위한 구글 클라이언트 ID"),
         ("NEXT_PUBLIC_NAVER_CLIENT_ID", "Naver OAuth 간편 로그인을 위한 네이버 클라이언트 ID"),
-        ("DATABASE_URL", "Supabase PostgreSQL 접속 경로 (Transaction Connection Pooler URL)"),
-        ("DIRECT_URL", "Supabase PostgreSQL 직접 연결 경로 (Session Mode - DB 마이그레이션용)"),
+        ("DATABASE_URL", "서울 통합 Supabase PostgreSQL 연결 (Route-check 전용 테이블)"),
         ("VECTOR_DB_URL", "시맨틱 벡터 검색을 위한 Vector DB(Pinecone 등) 접속 경로"),
         ("JWT_SECRET", "어드민 세션 JWT 서명 시 보안 유지를 위한 HS256 비밀값")
     ]

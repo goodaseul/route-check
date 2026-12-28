@@ -6,9 +6,9 @@ router = APIRouter(prefix="/api", tags=["Search"])
 
 @router.get("/search", response_model=UnifiedSearchResponse)
 def search_places(
-    keyword: str = Query(...),
-    num_of_rows: int = Query(default=100, alias="numOfRows"),
-    page_no: int = Query(default=1, alias="pageNo")
+    keyword: str = Query(..., pattern=r"\S"),
+    num_of_rows: int = Query(default=100, ge=1, le=100, alias="numOfRows"),
+    page_no: int = Query(default=1, ge=1, alias="pageNo")
 ):
     try:
         results, total_count = get_unified_search(keyword=keyword, num_of_rows=num_of_rows, page_no=page_no)

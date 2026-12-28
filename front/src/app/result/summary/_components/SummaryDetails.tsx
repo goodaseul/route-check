@@ -38,6 +38,10 @@ export default function SummaryDetails({
     minutes >= 60
       ? `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`
       : `${minutes}분`;
+  const hasTransitEstimate = [
+    ...result.timeline.flatMap((day) => day.schedule.map((stop) => stop.transit_to_next)),
+    ...(result.inter_day_transits ?? []),
+  ].some((leg) => leg?.mode === "public" && leg.source === "heuristics");
   const summary = [
     {
       label: "총 이동 거리",
@@ -57,6 +61,11 @@ export default function SummaryDetails({
   return (
     <>
       <SummaryStatsCard stats={summary} />
+      {hasTransitEstimate && (
+        <p className="text-sm text-gray-600">
+          대중교통 경로를 조회할 수 없어 이동 시간과 거리에 추정값이 포함됐어요.
+        </p>
+      )}
       <RoutePreview
         positions={positions}
         isPerfectScore={isPerfectScore}

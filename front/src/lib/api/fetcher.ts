@@ -5,7 +5,7 @@ type FetcherOptions = {
 };
 
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
 
 export default async function fetcher<T>(
   url: string,
@@ -19,10 +19,11 @@ export default async function fetcher<T>(
 
   const response = await fetch(fullUrl, {
     method,
-    headers: {
-      "Content-Type": "application/json",
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(method === "GET" ? 30000 : 120000),
+    ...(body !== undefined && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   });
 
   if (!response.ok) throw new Error(`Error: ${response.status}`);

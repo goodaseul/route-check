@@ -3,6 +3,8 @@ import logging
 from dotenv import load_dotenv
 from core.logging_safety import install_secret_redaction
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 logger = logging.getLogger(__name__)
@@ -13,6 +15,19 @@ install_secret_redaction()
 
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
 IS_LOCAL_ENV = APP_ENV in {"development", "dev", "local", "test"}
+
+
+def create_postgres_engine(url: str):
+    # Supavisor의 트랜잭션 풀과 프로세스 내부 연결 풀을 중첩하지 않는다.
+    transaction_pooler = make_url(url).port == 6543
+    pool_options = {"poolclass": NullPool} if transaction_pooler else {"pool_pre_ping": True}
+    return create_engine(
+        url,
+        connect_args={"connect_timeout": 5},
+        execution_options={"schema_translate_map": {None: "public"}},
+        **pool_options,
+    )
+
 
 if IS_LOCAL_ENV:
     # 개발/테스트 환경에서는 외부 DB 상태와 무관하게 로컬 SQLite를 사용한다.
@@ -34,11 +49,10 @@ else:
             f"PostgreSQL DATABASE_URL is required when APP_ENV={APP_ENV}."
         )
 
-    engine = create_engine(
-        DATABASE_URL,
-        connect_args={"connect_timeout": 5},
-        pool_pre_ping=True,
-    )
+    # SQLAlchemy 버전에 관계없이 requirements.txt에 설치한 드라이버를 사용한다.
+    if DATABASE_URL.startswith("postgresql://"):
+        DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
+    engine = create_postgres_engine(DATABASE_URL)
     try:
         with engine.connect():
             pass

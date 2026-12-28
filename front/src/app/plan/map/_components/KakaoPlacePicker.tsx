@@ -20,7 +20,7 @@ export default function KakaoPlacePicker({
 }: KakaoPlacePickerProps) {
   return (
     <div className="fixed inset-0 z-50 mx-auto flex w-full max-w-container flex-col bg-semantic-100">
-      <KakaoMapScriptProvider>
+      <KakaoMapScriptProvider onClose={onClose}>
         <PlacePickerContent onClose={onClose} onSelect={onSelect} />
       </KakaoMapScriptProvider>
     </div>

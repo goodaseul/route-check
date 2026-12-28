@@ -3,6 +3,7 @@ export type TransportMode = "car" | "public" | "taxi" | "walk" | "bicycle";
 export type SimulationPlaceRequest = {
   sequence: number;
   contentid: number;
+  contenttypeid?: string | null;
   title: string;
   mapx: number;
   mapy: number;
@@ -63,6 +64,7 @@ export type SimulationResponse = {
     total_places_count: number;
     total_duration_minutes: number;
   };
+  inter_day_transits?: Array<TransitAlternative & { mode: TransportMode }> | null;
   timeline: Array<{
     day_number: number;
     date: string;

@@ -30,7 +30,7 @@ export class AdminApiError extends Error {
 }
 
 const ADMIN_API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ?? "";
 
 export function getAdminApiUrl(path: string) {
   return `${ADMIN_API_BASE_URL}${path}`;

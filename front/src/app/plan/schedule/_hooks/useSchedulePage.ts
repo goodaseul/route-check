@@ -18,7 +18,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 
@@ -39,7 +39,12 @@ export function useSchedulePage(
   );
   const dateRange = parseDateRange(date);
   const totalDays = dateRange ? getInclusiveDayCount(dateRange) : 0;
-  const [selectedDay, setSelectedDay] = useState("day1");
+  const requestedDay = useSearchParams().get("day");
+  const setSelectedDay = (value: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("day", value);
+    window.history.replaceState(null, "", url);
+  };
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -53,8 +58,10 @@ export function useSchedulePage(
     label: `Day ${index + 1}`,
     value: `day${index + 1}`,
   }));
+  const selectedDay = dayTabItems.find((item) => item.value === requestedDay)?.value ?? "day1";
   const selectedSchedule = schedules[selectedDay] ?? [];
   const hasSchedule = selectedSchedule.length > 0;
+  const canAnalyze = dayTabItems.some(({ value }) => schedules[value]?.length);
   const transitQueries = useQueries({
     queries: selectedSchedule.slice(0, -1).map((origin, index) => {
       const destination = selectedSchedule[index + 1];
@@ -70,6 +77,7 @@ export function useSchedulePage(
       );
 
       return {
+        throwOnError: false,
         queryKey: transitKeys.segment(
           origin.contentId,
           destination?.contentId ?? 0,
@@ -108,12 +116,12 @@ export function useSchedulePage(
     if (query?.isError) travelTime = "이동시간을 확인할 수 없어요";
     if (query?.data) {
       const segmentTransport = item.transportModeToNext ?? transport;
-      const modeLabel = segmentTransport === "car" ? "자차" : "대중교통";
-      const estimatePrefix =
-        query.data.alternatives[segmentTransport]?.source === "heuristics"
-          ? "약 "
-          : "";
-      travelTime = `${modeLabel} ${estimatePrefix}${query.data.duration_minutes}분 소요`;
+      const modeLabel = {
+        car: "자차", public: "대중교통", taxi: "택시", walk: "도보", bicycle: "자전거",
+      }[segmentTransport];
+      const source = query.data.alternatives[segmentTransport]?.source;
+      const label = source === "heuristics" ? " (추정)" : source === "cache" ? " (저장된 경로)" : "";
+      travelTime = `${modeLabel} ${query.data.duration_minutes}분${label}`;
     }
     return { ...item, travelTime };
   });
@@ -177,6 +185,7 @@ export function useSchedulePage(
     dayTabItems,
     selectedSchedule: scheduleWithTransitTimes,
     hasSchedule,
+    canAnalyze,
     isAnalyzing,
     addPlace,
     analyzeSchedule,
@@ -208,6 +217,7 @@ function createSimulationRequest(
               {
                 sequence: index + 1,
                 contentid: item.contentId,
+                contenttypeid: item.contentTypeId,
                 title: item.name,
                 mapx: item.lng,
                 mapy: item.lat,

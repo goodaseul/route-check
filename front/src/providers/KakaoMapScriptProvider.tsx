@@ -5,8 +5,10 @@ import Script from "next/script";
 
 export default function KakaoMapScriptProvider({
   children,
+  onClose,
 }: {
   children: React.ReactNode;
+  onClose?: () => void;
 }) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -38,6 +40,11 @@ export default function KakaoMapScriptProvider({
         >
           새로고침
         </button>
+        {onClose && (
+          <button type="button" onClick={onClose} className="px-4 py-2">
+            닫기
+          </button>
+        )}
       </div>
     );
   }
@@ -50,8 +57,7 @@ export default function KakaoMapScriptProvider({
         strategy="afterInteractive"
         onLoad={loadMap}
         onReady={loadMap}
-        onError={(e) => {
-          console.error("카카오 지도 스크립트 로드 실패", e);
+        onError={() => {
           setHasError(true);
         }}
       />

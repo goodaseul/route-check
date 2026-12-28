@@ -5,6 +5,7 @@ import { recommendationKeys } from "./queryKeys";
 
 export function useRecommendations(areaCode?: string) {
   return useQuery<RecommendationResponse>({
+    throwOnError: false,
     queryKey: recommendationKeys.list(areaCode),
     queryFn: () => fetchRecommendations({ areaCode, numOfRows: 4 }),
     staleTime: 30 * 60 * 1000,

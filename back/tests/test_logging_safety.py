@@ -8,6 +8,30 @@ from core.logging_safety import install_secret_redaction, redact_secrets
 
 
 class LoggingSafetyTest(unittest.TestCase):
+    @patch("services.route_service.ODSAY_API_KEY", "fake-key")
+    @patch("services.route_service.requests.get")
+    def test_odsay_failure_diagnostics(self, get):
+        from services.route_service import call_odsay_transit
+        response = get.return_value
+        response.status_code = 200
+        for payload, category in [
+            ({"error": [{"code": "500", "message": "[ApiKeyAuthFailed] private-text"}]}, "ApiKeyAuthFailed"),
+            ({"error": {"code": "private-text"}}, "provider_error"),
+            ({"result": {"path": []}}, "no_paths"),
+        ]:
+            response.json.return_value = payload
+            with self.assertLogs("services.route_service", "WARNING") as events:
+                with self.assertRaises(ValueError):
+                    call_odsay_transit(127, 37, 127.1, 37.1)
+            self.assertIn(category, events.output[0])
+            self.assertNotIn("private-text", str(events.output))
+        info = {"totalDistance": 1500, "totalTime": 10}
+        response.json.return_value = {"result": {"path": [{"info": info}]}}
+        self.assertEqual(call_odsay_transit(127, 37, 127.1, 37.1)["distance_km"], 1.5)
+        del info["totalTime"]
+        with self.assertRaises(ValueError):
+            call_odsay_transit(127, 37, 127.1, 37.1)
+
     def test_raw_encoded_and_double_encoded_secrets(self):
         values = {name: f"test-{name}-a+/=secret" for name in (
             "TOUR_API_DECODE_KEY", "OPENAI_API_KEY", "KAKAO_REST_API_KEY",

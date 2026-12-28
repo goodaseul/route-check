@@ -1,3 +1,5 @@
+export const MAX_TRIP_DAYS = 5;
+
 import type { DateRange } from "@daypicker/react";
 
 export const formatDate = (date: Date) =>
@@ -44,6 +46,7 @@ export const parseDateRange = (value: string | null): DateRange | undefined => {
   const to = parseDate(toValue || fromValue);
   if (!from || !to || from > to) return undefined;
 
+  if (getInclusiveDayCount({ from, to }) > MAX_TRIP_DAYS) return undefined;
   return { from, to };
 };
 

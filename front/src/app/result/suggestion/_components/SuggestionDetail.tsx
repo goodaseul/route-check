@@ -158,8 +158,13 @@ export default function SuggestionDetail({
         });
       }
       applySuggestion();
-    } catch {
-      showToast("제안을 적용하지 못했어요. 다시 시도해 주세요.");
+    } catch (error) {
+      const invalidMove =
+        (operation.type === "MOVE_PLACE_DAY" || operation.type === "OPTIMIZE_TRIP") &&
+        error instanceof Error && error.message === "Error: 400";
+      showToast(invalidMove
+        ? "현재 일정에는 이 제안을 적용할 수 없어요. 휴무일과 영업시간을 확인해 주세요."
+        : "제안을 적용하지 못했어요. 다시 시도해 주세요.");
     } finally {
       setIsApplying(false);
     }
